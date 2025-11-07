@@ -1,0 +1,481 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>FashionPlace | Маркетплейс</title>
+    <script src="https://telegram.org/js/telegram-web-app.js"></script>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; }
+        body { background-color: var(--tg-theme-bg-color, #ffffff); color: var(--tg-theme-text-color, #000000); }
+        
+        .header { background: var(--tg-theme-bg-color); padding: 15px; border-bottom: 1px solid var(--tg-theme-secondary-bg-color); position: sticky; top: 0; z-index: 100; }
+        .search-bar { display: flex; margin-bottom: 10px; }
+        .search-bar input { flex: 1; padding: 12px; border: 1px solid var(--tg-theme-secondary-bg-color); border-radius: 10px; background: var(--tg-theme-secondary-bg-color); color: var(--tg-theme-text-color); }
+        .filters { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 5px; }
+        .filter-btn { padding: 8px 12px; background: var(--tg-theme-secondary-bg-color); border: none; border-radius: 16px; font-size: 0.85em; white-space: nowrap; cursor: pointer; color: var(--tg-theme-text-color); }
+        .filter-btn.active { background: var(--tg-theme-button-color); color: var(--tg-theme-button-text-color); }
+
+        .products-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px; padding: 12px; }
+        .product-card { background: var(--tg-theme-bg-color); border-radius: 12px; overflow: hidden; box-shadow: 0 2px 8px rgba(0,0,0,0.1); }
+        .product-image { width: 100%; height: 160px; background-color: var(--tg-theme-secondary-bg-color); background-size: cover; background-position: center; }
+        .product-info { padding: 10px; }
+        .seller-info { display: flex; align-items: center; font-size: 0.75em; color: var(--tg-theme-hint-color); margin-bottom: 4px; }
+        .product-price { font-weight: 600; margin-top: 4px; color: var(--tg-theme-button-color); font-size: 1.1em; }
+        .product-actions { display: flex; justify-content: space-between; margin-top: 8px; gap: 4px; }
+        .btn { padding: 8px 12px; border: none; border-radius: 8px; cursor: pointer; font-size: 0.85em; flex: 1; }
+        .btn-primary { background: var(--tg-theme-button-color); color: var(--tg-theme-button-text-color); }
+        .btn-secondary { background: var(--tg-theme-secondary-bg-color); color: var(--tg-theme-text-color); }
+
+        .bottom-nav { position: fixed; bottom: 0; width: 100%; display: flex; background: var(--tg-theme-bg-color); border-top: 1px solid var(--tg-theme-secondary-bg-color); z-index: 100; }
+        .nav-btn { flex: 1; text-align: center; padding: 12px 0; font-size: 0.75em; color: var(--tg-theme-hint-color); border: none; background: none; cursor: pointer; }
+        .nav-btn.active { color: var(--tg-theme-button-color); }
+
+        .modal { display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.5); z-index: 1000; }
+        .modal-content { background: var(--tg-theme-bg-color); margin: 10% auto; padding: 20px; width: 90%; max-width: 400px; border-radius: 16px; max-height: 80vh; overflow-y: auto; color: var(--tg-theme-text-color); }
+        .close { float: right; font-size: 1.5em; cursor: pointer; color: var(--tg-theme-hint-color); }
+        
+        .profile-header { text-align: center; padding: 20px; background: var(--tg-theme-bg-color); margin-bottom: 15px; }
+        .user-avatar { width: 80px; height: 80px; border-radius: 50%; background: var(--tg-theme-secondary-bg-color); margin: 0 auto 10px; }
+        .balance { font-size: 1.5em; font-weight: 600; margin: 10px 0; color: var(--tg-theme-text-color); }
+        
+        .form-group { margin-bottom: 15px; }
+        .form-group label { display: block; margin-bottom: 5px; font-weight: 600; color: var(--tg-theme-text-color); }
+        .form-group input, .form-group textarea, .form-group select { width: 100%; padding: 12px; border: 1px solid var(--tg-theme-secondary-bg-color); border-radius: 8px; background: var(--tg-theme-bg-color); color: var(--tg-theme-text-color); }
+        
+        .transaction { background: var(--tg-theme-secondary-bg-color); padding: 12px; margin-bottom: 8px; border-radius: 8px; }
+        .transaction.income { border-left: 4px solid #34C759; }
+        .transaction.outcome { border-left: 4px solid #FF3B30; }
+        
+        .loader { text-align: center; padding: 20px; color: var(--tg-theme-hint-color); }
+    </style>
+</head>
+<body>
+    <header class="header">
+        <div class="search-bar">
+            <input type="text" id="searchInput" placeholder="Поиск товаров..." onkeyup="searchProducts()">
+        </div>
+        <div class="filters">
+            <button class="filter-btn active" onclick="filterByCategory('all')">Все</button>
+            <button class="filter-btn" onclick="filterByCategory('shoes')">Обувь</button>
+            <button class="filter-btn" onclick="filterByCategory('clothes')">Одежда</button>
+            <button class="filter-btn" onclick="filterByCategory('accessories')">Аксессуары</button>
+        </div>
+    </header>
+
+    <main>
+        <div id="homePage">
+            <div class="products-grid" id="productsContainer">
+                <div class="loader">Загрузка товаров...</div>
+            </div>
+        </div>
+        
+        <div id="profilePage" style="display: none;">
+            <div class="profile-header">
+                <div class="user-avatar" id="userAvatar"></div>
+                <h2 id="userName">Пользователь</h2>
+                <div class="balance">Баланс: <span id="userBalance">0</span> ₽</div>
+                <button class="btn btn-primary" onclick="showModal('replenishModal')">Пополнить счет</button>
+            </div>
+            
+            <div style="padding: 15px;">
+                <button class="btn btn-primary" onclick="contactManager()" id="becomeSellerBtn" style="width: 100%; margin-bottom: 15px;">Стать продавцом</button>
+                
+                <div id="sellerPanel" style="display: none;">
+                    <h3>Панель продавца</h3>
+                    <button class="btn btn-primary" onclick="showModal('addProductModal')" style="margin-bottom: 10px;">Добавить товар</button>
+                    <button class="btn btn-secondary" onclick="loadMyProducts()">Мои товары</button>
+                    <button class="btn btn-secondary" onclick="showModal('withdrawModal')">Вывести средства</button>
+                </div>
+                
+                <div id="transactionHistory" style="display: none; margin-top: 20px;">
+                    <h3>История операций</h3>
+                    <div id="transactionsList"></div>
+                </div>
+                
+                <div id="myProducts" style="display: none; margin-top: 20px;">
+                    <h3>Мои товары</h3>
+                    <div id="myProductsList" class="products-grid"></div>
+                </div>
+            </div>
+        </div>
+        
+        <div id="favoritesPage" style="display: none; padding: 15px;">
+            <h2>Избранное</h2>
+            <div id="favoritesContainer" class="products-grid"></div>
+        </div>
+        
+        <div id="cartPage" style="display: none; padding: 15px;">
+            <h2>Корзина</h2>
+            <div id="cartContainer"></div>
+            <div id="cartTotal" style="text-align: right; margin-top: 20px; font-size: 1.2em; font-weight: 600;"></div>
+            <button class="btn btn-primary" onclick="checkout()" style="width: 100%; margin-top: 10px; padding: 15px;">Оформить заказ</button>
+        </div>
+    </main>
+
+    <nav class="bottom-nav">
+        <button class="nav-btn active" onclick="showPage('home')">🏠</button>
+        <button class="nav-btn" onclick="showPage('favorites')">❤️</button>
+        <button class="nav-btn" onclick="showPage('cart')">🛒</button>
+        <button class="nav-btn" onclick="showPage('profile')">👤</button>
+    </nav>
+
+    <div class="modal" id="replenishModal">
+        <div class="modal-content">
+            <span class="close" onclick="closeModal('replenishModal')">&times;</span>
+            <h3>Пополнение счета</h3>
+            <p>Ваш ID: <strong id="userId">...</strong></p>
+            <p>Переведите на карту Сбербанк:</p>
+            <p><strong>1234 5678 9012 3456</strong></p>
+            <p><strong>В комментарии укажите ваш ID!</strong></p>
+            <p>После перевода отправьте чек менеджеру: @marketplace_manager</p>
+            <button class="btn btn-primary" onclick="closeModal('replenishModal')">Понятно</button>
+        </div>
+    </div>
+
+    <div class="modal" id="addProductModal">
+        <div class="modal-content">
+            <span class="close" onclick="closeModal('addProductModal')">&times;</span>
+            <h3>Добавить товар</h3>
+            <form id="addProductForm">
+                <div class="form-group">
+                    <label>Название товара:</label>
+                    <input type="text" id="productName" required>
+                </div>
+                <div class="form-group">
+                    <label>Описание:</label>
+                    <textarea id="productDescription" required></textarea>
+                </div>
+                <div class="form-group">
+                    <label>Цена (₽):</label>
+                    <input type="number" id="productPrice" required>
+                </div>
+                <div class="form-group">
+                    <label>Категория:</label>
+                    <select id="productCategory" required>
+                        <option value="shoes">Обувь</option>
+                        <option value="clothes">Одежда</option>
+                        <option value="accessories">Аксессуары</option>
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label>Фото (URL):</label>
+                    <input type="url" id="productImage" placeholder="https://example.com/photo.jpg">
+                </div>
+                <button type="submit" class="btn btn-primary">Добавить товар</button>
+            </form>
+        </div>
+    </div>
+
+    <div class="modal" id="withdrawModal">
+        <div class="modal-content">
+            <span class="close" onclick="closeModal('withdrawModal')">&times;</span>
+            <h3>Вывод средств</h3>
+            <p>Доступно: <strong id="availableBalance">0</strong> ₽</p>
+            <div class="form-group">
+                <label>Сумма:</label>
+                <input type="number" id="withdrawAmount">
+            </div>
+            <div class="form-group">
+                <label>Номер карты:</label>
+                <input type="text" id="withdrawAccount" required>
+            </div>
+            <p>Комиссия: 5%</p>
+            <button class="btn btn-primary" onclick="requestWithdraw()">Заказать вывод</button>
+        </div>
+    </div>
+
+    <script>
+        const tg = window.Telegram.WebApp;
+        tg.expand();
+        
+        let users = JSON.parse(localStorage.getItem('users')) || {};
+        let products = JSON.parse(localStorage.getItem('products')) || [];
+        let transactions = JSON.parse(localStorage.getItem('transactions')) || [];
+        let orders = JSON.parse(localStorage.getItem('orders')) || [];
+        let favorites = JSON.parse(localStorage.getItem('favorites')) || [];
+        let cart = JSON.parse(localStorage.getItem('cart')) || [];
+
+        let currentUser = {
+            id: tg.initDataUnsafe.user?.id.toString() || generateId(),
+            name: tg.initDataUnsafe.user?.first_name || 'Пользователь',
+            balance: 1500,
+            role: "buyer",
+            isSeller: false
+        };
+
+        function initializeData() {
+            if (products.length === 0) {
+                products = [
+                    {
+                        id: generateId(),
+                        name: "Кроссовки Nike Air Max",
+                        price: 4500,
+                        sellerId: "seller1",
+                        sellerName: "СпортМаг",
+                        description: "Стильные кроссовки для повседневной носки",
+                        category: "shoes",
+                        image: "https://images.unsplash.com/photo-1542291026-7eec264c27ff?w=300&h=300&fit=crop",
+                        date: new Date().toISOString()
+                    },
+                    {
+                        id: generateId(),
+                        name: "Куртка зимняя пуховая",
+                        price: 8200,
+                        sellerId: "seller2", 
+                        sellerName: "МагазинОдежды",
+                        description: "Теплая куртка для холодной зимы",
+                        category: "clothes",
+                        image: "https://images.unsplash.com/photo-1551028719-00167b16eac5?w=300&h=300&fit=crop",
+                        date: new Date().toISOString()
+                    }
+                ];
+            }
+
+            if (!users[currentUser.id]) {
+                users[currentUser.id] = currentUser;
+            } else {
+                currentUser = users[currentUser.id];
+            }
+
+            saveToLocalStorage();
+            updateUI();
+            setupTelegramUser();
+        }
+
+        function setupTelegramUser() {
+            const user = tg.initDataUnsafe.user;
+            if (user) {
+                document.getElementById('userName').textContent = user.first_name;
+                if (user.photo_url) {
+                    document.getElementById('userAvatar').style.backgroundImage = `url(${user.photo_url})`;
+                }
+            }
+        }
+
+        function saveToLocalStorage() {
+            localStorage.setItem('users', JSON.stringify(users));
+            localStorage.setItem('products', JSON.stringify(products));
+            localStorage.setItem('transactions', JSON.stringify(transactions));
+            localStorage.setItem('orders', JSON.stringify(orders));
+            localStorage.setItem('favorites', JSON.stringify(favorites));
+            localStorage.setItem('cart', JSON.stringify(cart));
+        }
+
+        function generateId() {
+            return Math.random().toString(36).substr(2, 9);
+        }
+
+        function updateUI() {
+            document.getElementById('userBalance').textContent = currentUser.balance;
+            document.getElementById('userId').textContent = currentUser.id;
+            document.getElementById('availableBalance').textContent = Math.floor(currentUser.balance * 0.95);
+
+            if (currentUser.isSeller) {
+                document.getElementById('sellerPanel').style.display = 'block';
+                document.getElementById('becomeSellerBtn').style.display = 'none';
+            }
+
+            loadProducts();
+            updateCart();
+        }
+
+        function loadProducts() {
+            const container = document.getElementById('productsContainer');
+            container.innerHTML = '';
+            
+            products.forEach(product => {
+                const isFavorite = favorites.some(fav => fav.productId === product.id && fav.userId === currentUser.id);
+                
+                const productCard = `
+                    <div class="product-card">
+                        <div class="product-image" style="background-image: url('${product.image}')"></div>
+                        <div class="product-info">
+                            <div class="seller-info">
+                                <div class="seller-avatar"></div>
+                                <span>${product.sellerName}</span>
+                            </div>
+                            <p style="font-size: 0.9em;">${product.name}</p>
+                            <div class="product-price">${product.price} ₽</div>
+                            <div class="product-actions">
+                                <button class="btn btn-primary" onclick="addToCart('${product.id}')">В корзину</button>
+                                <button class="btn btn-secondary" onclick="toggleFavorite('${product.id}')">
+                                    ${isFavorite ? '❤️' : '🤍'}
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                `;
+                container.innerHTML += productCard;
+            });
+        }
+
+        function addToCart(productId) {
+            const product = products.find(p => p.id === productId);
+            if (!product) return;
+
+            const existingItem = cart.find(item => item.productId === productId && item.userId === currentUser.id);
+            if (existingItem) {
+                existingItem.quantity += 1;
+            } else {
+                cart.push({
+                    id: generateId(),
+                    productId: productId,
+                    userId: currentUser.id,
+                    quantity: 1,
+                    product: product
+                });
+            }
+
+            saveToLocalStorage();
+            updateCart();
+            alert('Товар добавлен в корзину!');
+        }
+
+        function updateCart() {
+            const container = document.getElementById('cartContainer');
+            const totalElement = document.getElementById('cartTotal');
+            const userCart = cart.filter(item => item.userId === currentUser.id);
+            
+            container.innerHTML = '';
+            let total = 0;
+
+            userCart.forEach(item => {
+                const itemTotal = item.product.price * item.quantity;
+                total += itemTotal;
+
+                container.innerHTML += `
+                    <div class="transaction">
+                        <p><strong>${item.product.name}</strong></p>
+                        <p>${item.product.price} ₽ × ${item.quantity} = ${itemTotal} ₽</p>
+                        <button class="btn btn-secondary" onclick="removeFromCart('${item.id}')">Удалить</button>
+                    </div>
+                `;
+            });
+
+            totalElement.textContent = `Итого: ${total} ₽`;
+        }
+
+        function removeFromCart(cartItemId) {
+            cart = cart.filter(item => item.id !== cartItemId);
+            saveToLocalStorage();
+            updateCart();
+        }
+
+        function checkout() {
+            const userCart = cart.filter(item => item.userId === currentUser.id);
+            if (userCart.length === 0) {
+                alert('Корзина пуста!');
+                return;
+            }
+
+            const total = userCart.reduce((sum, item) => sum + (item.product.price * item.quantity), 0);
+            
+            if (currentUser.balance < total) {
+                alert('Недостаточно средств!');
+                showModal('replenishModal');
+                return;
+            }
+
+            const orderId = generateId();
+            currentUser.balance -= total;
+            
+            cart = cart.filter(item => item.userId !== currentUser.id);
+            
+            saveToLocalStorage();
+            updateUI();
+            alert(`Заказ #${orderId} оформлен!`);
+        }
+
+        function contactManager() {
+            const message = `🛍️ Хочу стать продавцом\n👤 Имя: ${currentUser.name}\n📱 ID: ${currentUser.id}`;
+            const url = `https://t.me/marketplace_manager?text=${encodeURIComponent(message)}`;
+            window.open(url, '_blank');
+        }
+
+        function requestWithdraw() {
+            const amount = parseInt(document.getElementById('withdrawAmount').value);
+            const account = document.getElementById('withdrawAccount').value;
+            
+            if (!amount || amount <= 0) {
+                alert('Введите корректную сумму');
+                return;
+            }
+            
+            if (amount > currentUser.balance) {
+                alert('Недостаточно средств');
+                return;
+            }
+            
+            if (!account) {
+                alert('Введите номер счета');
+                return;
+            }
+            
+            const message = `🏦 Запрос на вывод\n👤 ID: ${currentUser.id}\n💰 Сумма: ${amount} ₽\n💳 Счет: ${account}`;
+            const url = `https://t.me/marketplace_manager?text=${encodeURIComponent(message)}`;
+            window.open(url, '_blank');
+            
+            alert('Запрос отправлен менеджеру');
+            closeModal('withdrawModal');
+        }
+
+        document.getElementById('addProductForm').addEventListener('submit', function(e) {
+            e.preventDefault();
+            
+            const newProduct = {
+                id: generateId(),
+                name: document.getElementById('productName').value,
+                description: document.getElementById('productDescription').value,
+                price: parseInt(document.getElementById('productPrice').value),
+                category: document.getElementById('productCategory').value,
+                image: document.getElementById('productImage').value || 'https://images.unsplash.com/photo-1441986300917-64674bd600d8?w=300&h=300&fit=crop',
+                sellerId: currentUser.id,
+                sellerName: currentUser.name,
+                date: new Date().toISOString()
+            };
+            
+            products.push(newProduct);
+            saveToLocalStorage();
+            loadProducts();
+            closeModal('addProductModal');
+            document.getElementById('addProductForm').reset();
+            alert('Товар успешно добавлен!');
+        });
+
+        let currentPage = 'home';
+        function showPage(page) {
+            document.querySelectorAll('.nav-btn').forEach(btn => btn.classList.remove('active'));
+            event.target.classList.add('active');
+            
+            document.getElementById('homePage').style.display = 'none';
+            document.getElementById('profilePage').style.display = 'none';
+            document.getElementById('favoritesPage').style.display = 'none';
+            document.getElementById('cartPage').style.display = 'none';
+            
+            if (page === 'home') {
+                document.getElementById('homePage').style.display = 'block';
+            } else if (page === 'profile') {
+                document.getElementById('profilePage').style.display = 'block';
+            } else if (page === 'favorites') {
+                document.getElementById('favoritesPage').style.display = 'block';
+            } else if (page === 'cart') {
+                document.getElementById('cartPage').style.display = 'block';
+                updateCart();
+            }
+            
+            currentPage = page;
+        }
+
+        function showModal(modalId) {
+            document.getElementById(modalId).style.display = 'block';
+        }
+
+        function closeModal(modalId) {
+            document.getElementById(modalId).style.display = 'none';
+        }
+
+        document.addEventListener('DOMContentLoaded', initializeData);
+    </script>
+</body>
+</html>
